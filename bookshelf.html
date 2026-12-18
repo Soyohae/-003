@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내 책꽂이</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;900&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1d1f1a;--sub:#6b6e66;--lime:#d4f27a;--lime-soft:#f0fbd2;--paper:#fafafa;--line:#dcdcd6}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Noto Sans KR',system-ui,sans-serif;color:var(--ink);min-height:100vh;
+  background:linear-gradient(180deg,var(--lime-soft) 0,var(--paper) 220px) no-repeat,var(--paper)}
+header{display:flex;justify-content:space-between;align-items:center;padding:20px 28px;gap:12px;flex-wrap:wrap}
+h1{margin:0;font-size:22px;font-weight:900}
+button{font:inherit;cursor:pointer;border:1px solid var(--ink);background:var(--lime);color:var(--ink);
+  padding:8px 14px;border-radius:6px;font-weight:500}
+button.ghost{background:transparent;border-color:var(--line)}
+button.danger{background:transparent;color:#a3261f;border-color:#e3b5b1}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#shelves{padding:0 20px 80px;max-width:1100px;margin:0 auto}
+.row{position:relative;margin-top:36px}
+.books{display:flex;align-items:flex-end;gap:0;padding:0 12px;min-height:250px}
+.book{flex:none;border:0;border-radius:2px 2px 0 0;padding:0;margin:0 1px 0 0;cursor:pointer;
+  writing-mode:vertical-rl;display:flex;align-items:center;gap:8px;padding:12px 0;overflow:hidden;
+  box-shadow:1px 0 3px rgba(0,0,0,.35);transition:transform .15s}
+.book:hover,.book:focus-visible{transform:translateY(-8px)}
+.book b{font-weight:900;font-size:14px;white-space:nowrap}
+.book small{font-size:10px;opacity:.65;white-space:nowrap}
+.plank{height:16px;background:linear-gradient(#bdbdbd,#b0b0b0);clip-path:polygon(0 0,100% 0,98% 100%,0 100%)}
+.edge{height:10px;background:#fff;box-shadow:0 14px 26px rgba(0,0,0,.16)}
+.label{position:absolute;left:0;top:calc(100% - 4px);background:var(--lime);padding:4px 12px;font-weight:900;font-size:14px;border:1px solid #c3de6c}
+.empty{text-align:center;color:var(--sub);padding:60px 0}
+dialog{border:1px solid var(--ink);border-radius:10px;padding:0;width:min(440px,92vw);max-height:90vh;overflow:auto}
+dialog::backdrop{background:rgba(20,24,10,.45)}
+.pad{padding:22px}
+dialog h2{margin:0 0 2px;font-size:20px}
+.by{color:var(--sub);font-size:14px;margin:0 0 16px}
+dl{margin:0}dt{font-size:12px;color:var(--sub);margin-top:14px}dd{margin:2px 0 0;white-space:pre-wrap}
+.chip{display:inline-block;background:var(--lime-soft);border:1px solid #c3de6c;border-radius:99px;padding:2px 10px;margin:2px 4px 2px 0;font-size:13px}
+.heart{font-size:26px;background:none;border:0;padding:0 4px;line-height:1}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
+label{display:block;font-size:13px;color:var(--sub);margin-top:12px}
+input,textarea{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;margin-top:4px}
+input[type=color]{height:38px;padding:2px;width:80px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#login{text-align:center;padding:120px 20px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>내 책꽂이</h1>
+  <div>
+    <button id="add" class="hide">책 꽂기</button>
+    <button id="out" class="ghost hide">로그아웃</button>
+  </div>
+</header>
+
+<div id="login" class="hide">
+  <p>나만의 책꽂이를 열려면 로그인하세요.</p>
+  <button id="in">Google로 로그인</button>
+</div>
+<main id="shelves"></main>
+
+<dialog id="view"><div class="pad" id="viewBody"></div></dialog>
+
+<dialog id="edit"><form class="pad" id="form" method="dialog">
+  <h2 id="formTitle">책 꽂기</h2>
+  <label>책 제목<input name="title" required maxlength="60"></label>
+  <label>저자<input name="author" maxlength="30"></label>
+  <div class="two">
+    <label>페이지수<input name="pages" type="number" min="1" max="3000" required></label>
+    <label>책등 색<input name="color" type="color" value="#0b2a6b"></label>
+  </div>
+  <label>책 읽은 날<input name="readDate" type="date"></label>
+  <label>한줄평·메모<textarea name="memo" rows="4" maxlength="600"></textarea></label>
+  <label>키워드 (쉼표로 구분)<input name="keywords" placeholder="철학, 수업, 위로"></label>
+  <div class="acts">
+    <button type="button" class="ghost" id="cancel">취소</button>
+    <button type="submit">저장</button>
+  </div>
+</form></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-app-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-auth-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-firestore-compat.min.js"></script>
+<script>
+// ▼ Firebase 콘솔 > 프로젝트 설정 > 내 앱 > SDK 설정에서 복사해 붙여넣으세요
+firebase.initializeApp({
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT",
+  appId: "YOUR_APP_ID"
+});
+const auth = firebase.auth(), db = firebase.firestore();
+const $ = id => document.getElementById(id);
+let books = [], col = null, unsub = null, editing = null;
+
+/* 로그인 */
+$('in').onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+$('out').onclick = () => auth.signOut();
+auth.onAuthStateChanged(u => {
+  $('login').classList.toggle('hide', !!u);
+  $('add').classList.toggle('hide', !u);
+  $('out').classList.toggle('hide', !u);
+  if (unsub) unsub();
+  if (!u) { books = []; render(); return; }
+  col = db.collection('users').doc(u.uid).collection('books');
+  unsub = col.orderBy('createdAt').onSnapshot(s => {
+    books = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    render();
+  });
+});
+
+/* 책 모양: 페이지수 → 두께, 배경색 → 글자색 */
+const thick = b => Math.round(Math.min(70, Math.max(18, 14 + b.pages / 10)));
+const height = b => 215 + ((b.title.length * 7) % 5) * 9;
+const textOn = hex => {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, bl = n & 255;
+  return (r * 299 + g * 587 + bl * 114) / 1000 > 150 ? '#111' : '#fff';
+};
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+
+/* 선반: 가로 폭이 차면 다음 선반을 아래에 추가 */
+function render() {
+  const box = $('shelves'); box.replaceChildren();
+  if (!auth.currentUser) return;
+  if (!books.length) { box.append(el('p', 'empty', '아직 꽂힌 책이 없어요. “책 꽂기”로 첫 책을 기록해 보세요.')); return; }
+  const W = box.clientWidth - 24;
+  const rows = [[]]; let w = 0;
+  books.forEach(b => {
+    const bw = thick(b) + 1;
+    if (w + bw > W && rows[rows.length - 1].length) { rows.push([]); w = 0; }
+    rows[rows.length - 1].push(b); w += bw;
+  });
+  rows.forEach((r, i) => {
+    const row = el('section', 'row'), shelf = el('div', 'books');
+    r.forEach(b => {
+      const bk = el('button', 'book');
+      bk.style.cssText = `width:${thick(b)}px;height:${height(b)}px;background:${b.color};color:${textOn(b.color)}`;
+      bk.title = b.title;
+      bk.setAttribute('aria-label', b.title + ' 기록 보기');
+      bk.append(el('b', '', b.title), el('small', '', b.author ? b.author + ' 저' : ''));
+      bk.onclick = () => openView(b);
+      shelf.append(bk);
+    });
+    row.append(shelf, el('div', 'plank'), el('div', 'edge'), el('div', 'label', '선반 ' + (i + 1)));
+    box.append(row);
+  });
+}
+addEventListener('resize', () => { clearTimeout(render.t); render.t = setTimeout(render, 150); });
+
+/* 기록 보기 */
+function openView(b) {
+  const v = $('viewBody'); v.replaceChildren();
+  const heart = el('button', 'heart', b.heart ? '♥' : '♡');
+  heart.style.color = b.heart ? '#d6336c' : 'var(--sub)';
+  heart.setAttribute('aria-label', '하트');
+  heart.onclick = async () => {
+    b.heart = !b.heart;
+    heart.textContent = b.heart ? '♥' : '♡';
+    heart.style.color = b.heart ? '#d6336c' : 'var(--sub)';
+    await col.doc(b.id).update({ heart: b.heart });
+  };
+  const kw = el('dd'); (b.keywords || []).forEach(k => kw.append(el('span', 'chip', k)));
+  if (!(b.keywords || []).length) kw.textContent = '—';
+  const dl = el('dl');
+  [['책 읽은 날', b.readDate || '—'], ['메모', b.memo || '—']].forEach(([t, d]) => dl.append(el('dt', '', t), el('dd', '', d)));
+  dl.append(el('dt', '', '키워드'), kw, el('dt', '', '분량'), el('dd', '', b.pages + '쪽'));
+  const head = el('div'); head.style.cssText = 'display:flex;justify-content:space-between;align-items:start';
+  const t = el('div'); t.append(el('h2', '', b.title), el('p', 'by', b.author ? b.author + ' 저' : ''));
+  head.append(t, heart);
+  const acts = el('div', 'acts');
+  const del = el('button', 'danger', '삭제'), ed = el('button', 'ghost', '수정'), cl = el('button', '', '닫기');
+  del.onclick = async () => {
+    if (del.dataset.sure) { await col.doc(b.id).delete(); $('view').close(); }
+    else { del.dataset.sure = 1; del.textContent = '한 번 더 누르면 삭제'; }
+  };
+  ed.onclick = () => { $('view').close(); openForm(b); };
+  cl.onclick = () => $('view').close();
+  acts.append(del, ed, cl);
+  v.append(head, dl, acts);
+  $('view').showModal();
+}
+
+/* 추가·수정 */
+function openForm(b) {
+  editing = b || null;
+  const f = $('form'); f.reset();
+  $('formTitle').textContent = b ? '기록 수정' : '책 꽂기';
+  if (b) {
+    f.title.value = b.title; f.author.value = b.author || ''; f.pages.value = b.pages;
+    f.color.value = b.color; f.readDate.value = b.readDate || ''; f.memo.value = b.memo || '';
+    f.keywords.value = (b.keywords || []).join(', ');
+  } else f.readDate.value = new Date().toISOString().slice(0, 10);
+  $('edit').showModal();
+}
+$('add').onclick = () => openForm();
+$('cancel').onclick = () => $('edit').close();
+$('form').onsubmit = async e => {
+  const f = e.target;
+  const data = {
+    title: f.title.value.trim(), author: f.author.value.trim(), pages: +f.pages.value,
+    color: f.color.value, readDate: f.readDate.value, memo: f.memo.value.trim(),
+    keywords: f.keywords.value.split(',').map(s => s.trim()).filter(Boolean)
+  };
+  try {
+    if (editing) await col.doc(editing.id).update(data);
+    else await col.add({ ...data, heart: false, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+  } catch (err) { alert('저장하지 못했어요: ' + err.message); }
+};
+</script>
+</body>
+</html>
